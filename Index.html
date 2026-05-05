@@ -1,0 +1,282 @@
+const SS = SpreadsheetApp.getActiveSpreadsheet();
+
+function doGet(e) {
+  return HtmlService.createTemplateFromFile("Index")
+    .evaluate()
+    .setTitle("النظام المالي الرقمي")
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+function sh(name) {
+  return SS.getSheetByName(name);
+}
+
+function uid(prefix) {
+  return prefix + "-" + new Date().getTime();
+}
+
+function setupSheets() {
+  const sheets = {
+    Users: ["ID", "Name", "Role", "Department", "PIN", "Active"],
+    PettyCash: ["ID", "Date", "Requester", "Department", "JobTitle", "EmpNo", "Reason", "PaymentMethod", "BankName", "IBAN", "AccountName", "ChequeBeneficiary", "NeedDate", "PurposeEndDate", "Total", "Status", "CurrentStep", "CreatedAt"],
+    PettyCashItems: ["RequestID", "ItemNo", "Description", "Amount"],
+    PettyCashClosures: ["ID", "RequestID", "ReceivedAmount", "InvoicesAmount", "RemainingAmount", "ClosureStatus", "DepositReceipt", "DeficitReason", "Status", "CreatedAt"],
+    WarehouseItems: ["ItemID", "ItemName", "Category", "StoreName", "Unit", "Qty", "ReorderLimit", "CostCenter", "Active"],
+    WarehouseRequests: ["ID", "Date", "Requester", "Department", "CostCenter", "Purpose", "Status", "CurrentStep", "CreatedAt"],
+    WarehouseRequestItems: ["RequestID", "ItemID", "ItemName", "RequestedQty", "ApprovedQty"],
+    Cheques: ["ID", "Date", "Beneficiary", "Amount", "AmountText", "Bank", "ChequeNo", "CostCenter", "Subject", "Status", "CurrentStep", "CreatedAt"],
+    ChequeApprovals: ["ChequeID", "Approver", "Decision", "Date", "Notes"],
+    Notifications: ["ID", "ToRole", "ToUser", "Message", "RelatedID", "Status", "CreatedAt"],
+    Settings: ["Key", "Value"]
+  };
+
+  Object.keys(sheets).forEach(name => {
+    let sheet = SS.getSheetByName(name);
+    if (!sheet) sheet = SS.insertSheet(name);
+    if (sheet.getLastRow() === 0) {
+      sheet.appendRow(sheets[name]);
+    }
+  });
+}
+
+function submitPettyCash(data) {
+  const id = uid("PC");
+  const total = data.items.reduce((sum, x) => sum + Number(x.amount || 0), 0);
+
+  sh("PettyCash").appendRow([
+    id,
+    new Date(),
+    data.requester,
+    data.department,
+    data.jobTitle,
+    data.empNo,
+    data.reason,
+    data.paymentMethod,
+    data.bankName,
+    data.iban,
+    data.accountName,
+    data.chequeBeneficiary,
+    data.needDate,
+    data.purposeEndDate,
+    total,
+    "قيد اعتماد المدير المباشر",
+    "DIRECT_MANAGER",
+    new Date()
+  ]);
+
+  data.items.forEach((item, index) => {
+    sh("PettyCashItems").appendRow([
+      id,
+      index + 1,
+      item.description,
+      Number(item.amount || 0)
+    ]);
+  });
+
+  createNotification("DIRECT_MANAGER", "", "طلب نثرية جديد بانتظار الاعتماد: " + id, id);
+  return { ok: true, id };
+}
+
+function approvePettyCash(id, role, decision, notes) {
+  const sheet = sh("PettyCash");
+  const data = sheet.getDataRange().getValues();
+  const headers = data[0];
+  const idCol = headers.indexOf("ID");
+  const statusCol = headers.indexOf("Status");
+  const stepCol = headers.indexOf("CurrentStep");
+
+  for (let r = 1; r < data.length; r++) {
+    if (data[r][idCol] === id) {
+      if (decision === "reject") {
+        sheet.getRange(r + 1, statusCol + 1).setValue("مرفوض");
+        sheet.getRange(r + 1, stepCol + 1).setValue("REJECTED");
+        return { ok: true };
+      }
+
+      let nextStatus = "";
+      let nextStep = "";
+
+      if (role === "DIRECT_MANAGER") {
+        nextStatus = "قيد اعتماد أمانة السر";
+        nextStep = "SECRETARY";
+      } else if (role === "SECRETARY") {
+        nextStatus = "قيد مراجعة المحاسبة";
+        nextStep = "ACCOUNTING";
+      } else if (role === "ACCOUNTING") {
+        nextStatus = "قيد اعتماد المدير المالي";
+        nextStep = "FINANCE_MANAGER";
+      } else if (role === "FINANCE_MANAGER") {
+        nextStatus = "قيد اعتماد الخدمات المساندة";
+        nextStep = "SUPPORT_SERVICES";
+      } else if (role === "SUPPORT_SERVICES") {
+        nextStatus = "معتمد للصرف";
+        nextStep = "APPROVED";
+      }
+
+      sheet.getRange(r + 1, statusCol + 1).setValue(nextStatus);
+      sheet.getRange(r + 1, stepCol + 1).setValue(nextStep);
+      createNotification(nextStep, "", "طلب نثرية بانتظار الإجراء: " + id, id);
+
+      return { ok: true };
+    }
+  }
+
+  return { ok: false, message: "لم يتم العثور على الطلب" };
+}
+
+function submitPettyCashClosure(data) {
+  const id = uid("PCC");
+
+  sh("PettyCashClosures").appendRow([
+    id,
+    data.requestId,
+    Number(data.receivedAmount || 0),
+    Number(data.invoicesAmount || 0),
+    Number(data.remainingAmount || 0),
+    data.closureStatus,
+    data.depositReceipt,
+    data.deficitReason,
+    "قيد مراجعة المدير المباشر",
+    new Date()
+  ]);
+
+  createNotification("DIRECT_MANAGER", "", "طلب إغلاق نثرية جديد: " + data.requestId, data.requestId);
+  return { ok: true, id };
+}
+
+function submitWarehouseRequest(data) {
+  const id = uid("WH");
+
+  sh("WarehouseRequests").appendRow([
+    id,
+    new Date(),
+    data.requester,
+    data.department,
+    data.costCenter,
+    data.purpose,
+    "قيد تحقق أمين المخزن",
+    "STORE_KEEPER",
+    new Date()
+  ]);
+
+  data.items.forEach(item => {
+    sh("WarehouseRequestItems").appendRow([
+      id,
+      item.itemId,
+      item.itemName,
+      Number(item.qty || 0),
+      ""
+    ]);
+  });
+
+  createNotification("STORE_KEEPER", "", "طلب صرف مخزني جديد: " + id, id);
+  return { ok: true, id };
+}
+
+function checkWarehouseStock(requestId) {
+  const reqItems = sh("WarehouseRequestItems").getDataRange().getValues();
+  const stock = sh("WarehouseItems").getDataRange().getValues();
+
+  const stockHeaders = stock[0];
+  const itemIdCol = stockHeaders.indexOf("ItemID");
+  const qtyCol = stockHeaders.indexOf("Qty");
+  const reorderCol = stockHeaders.indexOf("ReorderLimit");
+
+  let result = [];
+
+  for (let i = 1; i < reqItems.length; i++) {
+    if (reqItems[i][0] === requestId) {
+      const itemId = reqItems[i][1];
+      const requestedQty = Number(reqItems[i][3]);
+
+      const found = stock.find((row, index) => index > 0 && row[itemIdCol] === itemId);
+
+      if (!found) {
+        result.push({ itemId, available: 0, requestedQty, status: "الصنف غير موجود" });
+      } else {
+        const available = Number(found[qtyCol] || 0);
+        result.push({
+          itemId,
+          available,
+          requestedQty,
+          status: available >= requestedQty ? "متوفر" : "غير متوفر"
+        });
+
+        if (available <= Number(found[reorderCol] || 0)) {
+          createNotification("PURCHASES", "", "الصنف وصل إلى حد إعادة الطلب: " + itemId, itemId);
+        }
+      }
+    }
+  }
+
+  return result;
+}
+
+function createCheque(data) {
+  const id = uid("CHQ");
+
+  sh("Cheques").appendRow([
+    id,
+    new Date(),
+    data.beneficiary,
+    Number(data.amount || 0),
+    data.amountText,
+    data.bank,
+    data.chequeNo,
+    data.costCenter,
+    data.subject,
+    "قيد المراجعة المالية",
+    "FINANCE_REVIEW",
+    new Date()
+  ]);
+
+  createNotification("FINANCE_MANAGER", "", "مذكرة صرف شيك جديدة: " + id, id);
+  return { ok: true, id };
+}
+
+function updateChequeStatus(id, status) {
+  const sheet = sh("Cheques");
+  const data = sheet.getDataRange().getValues();
+  const headers = data[0];
+  const idCol = headers.indexOf("ID");
+  const statusCol = headers.indexOf("Status");
+
+  for (let r = 1; r < data.length; r++) {
+    if (data[r][idCol] === id) {
+      sheet.getRange(r + 1, statusCol + 1).setValue(status);
+      return { ok: true };
+    }
+  }
+
+  return { ok: false };
+}
+
+function getDashboard() {
+  return {
+    pettyCash: sheetToObjects("PettyCash"),
+    warehouse: sheetToObjects("WarehouseRequests"),
+    cheques: sheetToObjects("Cheques")
+  };
+}
+
+function sheetToObjects(sheetName) {
+  const values = sh(sheetName).getDataRange().getValues();
+  const headers = values.shift();
+  return values.map(row => {
+    const obj = {};
+    headers.forEach((h, i) => obj[h] = row[i]);
+    return obj;
+  });
+}
+
+function createNotification(toRole, toUser, message, relatedId) {
+  sh("Notifications").appendRow([
+    uid("N"),
+    toRole,
+    toUser,
+    message,
+    relatedId,
+    "unread",
+    new Date()
+  ]);
+}
