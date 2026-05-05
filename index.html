@@ -455,6 +455,33 @@ async function loadDashboard() {
   renderTable("chequesTable", data.cheques || []);
 }
 
+ function applyRoleUI() {
+  const role = currentUser.Role;
+
+  const map = {
+    dashboard: ["ALL"],
+    newRequest: ["REQUESTER", "ADMIN"],
+    items: ["STORE_KEEPER", "ADMIN"],
+    approvals: ["DIRECT_MANAGER", "SECRETARY", "STORE_KEEPER", "ACCOUNTING", "FINANCE_MANAGER", "ADMIN"],
+    purchase: ["PURCHASES", "ADMIN"],
+    inventory: ["STORE_KEEPER", "ADMIN"],
+    reports: ["FINANCE_MANAGER", "ADMIN"]
+  };
+
+  document.querySelectorAll("nav button").forEach(btn => {
+    const sec = btn.getAttribute("onclick").match(/'(.*?)'/)[1];
+
+    if (
+      map[sec].includes("ALL") ||
+      map[sec].includes(role)
+    ) {
+      btn.style.display = "inline-block";
+    } else {
+      btn.style.display = "none";
+    }
+  });
+}
+  
 function renderTable(id, rows) {
   if (!rows || !rows.length) {
     document.getElementById(id).innerHTML = "لا توجد بيانات";
@@ -496,6 +523,20 @@ function renderTable(id, rows) {
   `;
 }
 
+function openApp() {
+  loginPage.classList.add("hidden");
+  app.classList.remove("hidden");
+
+  userInfo.innerHTML = `
+    <b>${currentUser.Name}</b><br>
+    ${roleLabel(currentUser.Role)}
+  `;
+
+  applyRoleUI();
+
+  loadAll();
+}
+  
 async function approvePetty(id, role, decision) {
   const res = await api("approvePettyCash", {
     id,
