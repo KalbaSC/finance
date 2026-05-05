@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <title>النظام المالي الرقمي</title>
+
   <style>
     body {
       font-family: Tahoma, Arial;
@@ -80,17 +81,23 @@
       border-radius: 10px;
       cursor: pointer;
       font-weight: bold;
+      margin: 3px;
+    }
+
+    .btn-danger {
+      background: #b00020;
     }
 
     table {
       width: 100%;
       border-collapse: collapse;
       margin-top: 15px;
+      font-size: 13px;
     }
 
     th, td {
       border: 1px solid #ddd;
-      padding: 10px;
+      padding: 9px;
       text-align: center;
     }
 
@@ -104,18 +111,23 @@
       padding: 12px;
       border-radius: 10px;
       display: none;
-    }
-
-    .success {
       background: #e8f8ee;
       color: #087a35;
+      font-weight: bold;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
     }
 
     @media(max-width: 700px) {
-      .grid { grid-template-columns: 1fr; }
+      .grid {
+        grid-template-columns: 1fr;
+      }
     }
   </style>
 </head>
+
 <body>
 
 <header>النظام المالي الرقمي - النثريات، المخازن، والشيكات</header>
@@ -133,13 +145,13 @@
   <button class="btn" onclick="loadDashboard()">تحديث البيانات</button>
 
   <h3>النثريات</h3>
-  <div id="pettyTable"></div>
+  <div id="pettyTable" class="table-wrap"></div>
 
   <h3>طلبات المخازن</h3>
-  <div id="warehouseTable"></div>
+  <div id="warehouseTable" class="table-wrap"></div>
 
   <h3>الشيكات</h3>
-  <div id="chequesTable"></div>
+  <div id="chequesTable" class="table-wrap"></div>
 </section>
 
 <section id="petty">
@@ -150,14 +162,17 @@
       <label>اسم مقدم الطلب</label>
       <input id="pcRequester">
     </div>
+
     <div>
       <label>القسم / الإدارة</label>
       <input id="pcDepartment">
     </div>
+
     <div>
       <label>الوظيفة</label>
       <input id="pcJobTitle">
     </div>
+
     <div>
       <label>رقم الموظف</label>
       <input id="pcEmpNo">
@@ -175,6 +190,7 @@
         <option value="شيك نقدي">شيك نقدي</option>
       </select>
     </div>
+
     <div>
       <label>تاريخ الحاجة إلى المبلغ</label>
       <input id="pcNeedDate" type="date">
@@ -193,10 +209,11 @@
 
   <h3>البنود</h3>
   <div id="pcItems"></div>
+
   <button class="btn" onclick="addPcItem()">+ إضافة بند</button>
-  <br><br>
   <button class="btn" onclick="submitPetty()">إرسال الطلب</button>
-  <div id="pcMsg" class="msg success"></div>
+
+  <div id="pcMsg" class="msg"></div>
 </section>
 
 <section id="closure">
@@ -209,6 +226,7 @@
     <input id="clReceived" type="number" placeholder="قيمة النثرية المستلمة">
     <input id="clInvoices" type="number" placeholder="قيمة الفواتير المرفقة">
     <input id="clRemaining" type="number" placeholder="المبلغ المتبقي">
+
     <select id="clStatus">
       <option value="متطابق">متطابق</option>
       <option value="فائض">فائض</option>
@@ -223,7 +241,8 @@
   <textarea id="clDeficitReason"></textarea>
 
   <button class="btn" onclick="submitClosure()">إرسال الإغلاق</button>
-  <div id="clMsg" class="msg success"></div>
+
+  <div id="clMsg" class="msg"></div>
 </section>
 
 <section id="warehouse">
@@ -238,10 +257,11 @@
 
   <h3>الأصناف</h3>
   <div id="whItems"></div>
+
   <button class="btn" onclick="addWhItem()">+ إضافة صنف</button>
-  <br><br>
   <button class="btn" onclick="submitWarehouse()">إرسال طلب المخازن</button>
-  <div id="whMsg" class="msg success"></div>
+
+  <div id="whMsg" class="msg"></div>
 </section>
 
 <section id="cheques">
@@ -260,13 +280,50 @@
   <textarea id="chSubject"></textarea>
 
   <button class="btn" onclick="submitCheque()">إنشاء مذكرة الشيك</button>
-  <div id="chMsg" class="msg success"></div>
+
+  <div id="chMsg" class="msg"></div>
 </section>
 
 <script>
+const API_URL = "YOUR_APPS_SCRIPT_URL_HERE";
+
+function api(action, data = {}) {
+  return new Promise((resolve, reject) => {
+    const callbackName = "cb_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
+
+    window[callbackName] = function(response) {
+      resolve(response);
+      delete window[callbackName];
+      script.remove();
+    };
+
+    const script = document.createElement("script");
+    const params = new URLSearchParams({
+      action: action,
+      data: JSON.stringify(data),
+      callback: callbackName
+    });
+
+    script.src = API_URL + "?" + params.toString();
+    script.onerror = reject;
+
+    document.body.appendChild(script);
+  });
+}
+
 function showSec(id) {
   document.querySelectorAll("section").forEach(s => s.classList.remove("active"));
   document.getElementById(id).classList.add("active");
+
+  if (id === "dashboard") {
+    loadDashboard();
+  }
+}
+
+function showMsg(id, text) {
+  const el = document.getElementById(id);
+  el.style.display = "block";
+  el.innerHTML = text;
 }
 
 function addPcItem() {
@@ -290,7 +347,7 @@ function addWhItem() {
   document.getElementById("whItems").appendChild(div);
 }
 
-function submitPetty() {
+async function submitPetty() {
   const items = [...document.querySelectorAll("#pcItems .grid")].map(row => ({
     description: row.querySelector(".pcDesc").value,
     amount: row.querySelector(".pcAmount").value
@@ -312,13 +369,16 @@ function submitPetty() {
     items
   };
 
-  google.script.run.withSuccessHandler(res => {
-    pcMsg.style.display = "block";
-    pcMsg.innerHTML = "تم إرسال طلب النثرية بنجاح. رقم الطلب: " + res.id;
-  }).submitPettyCash(data);
+  const res = await api("submitPettyCash", data);
+
+  if (res.ok) {
+    showMsg("pcMsg", "تم إرسال طلب النثرية بنجاح. رقم الطلب: " + res.id);
+  } else {
+    alert(res.message || "حدث خطأ");
+  }
 }
 
-function submitClosure() {
+async function submitClosure() {
   const data = {
     requestId: clRequestId.value,
     receivedAmount: clReceived.value,
@@ -329,13 +389,16 @@ function submitClosure() {
     deficitReason: clDeficitReason.value
   };
 
-  google.script.run.withSuccessHandler(res => {
-    clMsg.style.display = "block";
-    clMsg.innerHTML = "تم إرسال طلب الإغلاق بنجاح. رقم الإغلاق: " + res.id;
-  }).submitPettyCashClosure(data);
+  const res = await api("submitPettyCashClosure", data);
+
+  if (res.ok) {
+    showMsg("clMsg", "تم إرسال طلب الإغلاق بنجاح. رقم الإغلاق: " + res.id);
+  } else {
+    alert(res.message || "حدث خطأ");
+  }
 }
 
-function submitWarehouse() {
+async function submitWarehouse() {
   const items = [...document.querySelectorAll("#whItems .grid")].map(row => ({
     itemId: row.querySelector(".whItemId").value,
     itemName: row.querySelector(".whItemName").value,
@@ -350,13 +413,16 @@ function submitWarehouse() {
     items
   };
 
-  google.script.run.withSuccessHandler(res => {
-    whMsg.style.display = "block";
-    whMsg.innerHTML = "تم إرسال طلب المخازن بنجاح. رقم الطلب: " + res.id;
-  }).submitWarehouseRequest(data);
+  const res = await api("submitWarehouseRequest", data);
+
+  if (res.ok) {
+    showMsg("whMsg", "تم إرسال طلب المخازن بنجاح. رقم الطلب: " + res.id);
+  } else {
+    alert(res.message || "حدث خطأ");
+  }
 }
 
-function submitCheque() {
+async function submitCheque() {
   const data = {
     beneficiary: chBeneficiary.value,
     amount: chAmount.value,
@@ -367,18 +433,26 @@ function submitCheque() {
     subject: chSubject.value
   };
 
-  google.script.run.withSuccessHandler(res => {
-    chMsg.style.display = "block";
-    chMsg.innerHTML = "تم إنشاء مذكرة صرف الشيك. رقم الطلب: " + res.id;
-  }).createCheque(data);
+  const res = await api("createCheque", data);
+
+  if (res.ok) {
+    showMsg("chMsg", "تم إنشاء مذكرة صرف الشيك. رقم الطلب: " + res.id);
+  } else {
+    alert(res.message || "حدث خطأ");
+  }
 }
 
-function loadDashboard() {
-  google.script.run.withSuccessHandler(data => {
-    renderTable("pettyTable", data.pettyCash);
-    renderTable("warehouseTable", data.warehouse);
-    renderTable("chequesTable", data.cheques);
-  }).getDashboard();
+async function loadDashboard() {
+  const data = await api("getDashboard");
+
+  if (!data.ok) {
+    alert("تعذر تحميل البيانات");
+    return;
+  }
+
+  renderTable("pettyTable", data.pettyCash || []);
+  renderTable("warehouseTable", data.warehouse || []);
+  renderTable("chequesTable", data.cheques || []);
 }
 
 function renderTable(id, rows) {
@@ -388,18 +462,54 @@ function renderTable(id, rows) {
   }
 
   const keys = Object.keys(rows[0]);
+
   document.getElementById(id).innerHTML = `
     <table>
       <thead>
-        <tr>${keys.map(k => `<th>${k}</th>`).join("")}</tr>
+        <tr>
+          ${keys.map(k => `<th>${k}</th>`).join("")}
+          <th>إجراء</th>
+        </tr>
       </thead>
+
       <tbody>
         ${rows.map(r => `
-          <tr>${keys.map(k => `<td>${r[k] || ""}</td>`).join("")}</tr>
+          <tr>
+            ${keys.map(k => `<td>${r[k] || ""}</td>`).join("")}
+            <td>
+              ${
+                id === "pettyTable" &&
+                r.CurrentStep &&
+                r.CurrentStep !== "APPROVED" &&
+                r.CurrentStep !== "REJECTED"
+                  ? `
+                    <button class="btn" onclick="approvePetty('${r.ID}', '${r.CurrentStep}', 'approve')">اعتماد</button>
+                    <button class="btn btn-danger" onclick="approvePetty('${r.ID}', '${r.CurrentStep}', 'reject')">رفض</button>
+                  `
+                  : ""
+              }
+            </td>
+          </tr>
         `).join("")}
       </tbody>
     </table>
   `;
+}
+
+async function approvePetty(id, role, decision) {
+  const res = await api("approvePettyCash", {
+    id,
+    role,
+    decision,
+    notes: ""
+  });
+
+  if (res.ok) {
+    alert(decision === "approve" ? "تم الاعتماد" : "تم الرفض");
+    loadDashboard();
+  } else {
+    alert(res.message || "حدث خطأ");
+  }
 }
 
 addPcItem();
