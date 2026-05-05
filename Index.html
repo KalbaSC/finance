@@ -1,282 +1,411 @@
-const SS = SpreadsheetApp.getActiveSpreadsheet();
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <title>النظام المالي الرقمي</title>
+  <style>
+    body {
+      font-family: Tahoma, Arial;
+      background: #f5f6fa;
+      margin: 0;
+      color: #222;
+    }
 
-function doGet(e) {
-  return HtmlService.createTemplateFromFile("Index")
-    .evaluate()
-    .setTitle("النظام المالي الرقمي")
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+    header {
+      background: #111;
+      color: #ffd700;
+      padding: 18px;
+      text-align: center;
+      font-size: 22px;
+      font-weight: bold;
+    }
+
+    nav {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      background: white;
+      padding: 14px;
+      box-shadow: 0 2px 8px #ddd;
+      flex-wrap: wrap;
+    }
+
+    nav button {
+      border: 0;
+      background: #ffd700;
+      padding: 10px 18px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-weight: bold;
+    }
+
+    section {
+      display: none;
+      max-width: 1100px;
+      margin: 25px auto;
+      background: white;
+      padding: 22px;
+      border-radius: 16px;
+      box-shadow: 0 3px 14px #ddd;
+    }
+
+    section.active {
+      display: block;
+    }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 10px;
+      margin: 7px 0 14px;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      box-sizing: border-box;
+    }
+
+    label {
+      font-weight: bold;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+    }
+
+    .btn {
+      background: #111;
+      color: white;
+      border: 0;
+      padding: 12px 18px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-weight: bold;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 15px;
+    }
+
+    th, td {
+      border: 1px solid #ddd;
+      padding: 10px;
+      text-align: center;
+    }
+
+    th {
+      background: #111;
+      color: #ffd700;
+    }
+
+    .msg {
+      margin-top: 15px;
+      padding: 12px;
+      border-radius: 10px;
+      display: none;
+    }
+
+    .success {
+      background: #e8f8ee;
+      color: #087a35;
+    }
+
+    @media(max-width: 700px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<header>النظام المالي الرقمي - النثريات، المخازن، والشيكات</header>
+
+<nav>
+  <button onclick="showSec('dashboard')">لوحة التحكم</button>
+  <button onclick="showSec('petty')">طلب نثرية</button>
+  <button onclick="showSec('closure')">إغلاق نثرية</button>
+  <button onclick="showSec('warehouse')">طلب مخازن</button>
+  <button onclick="showSec('cheques')">إصدار شيك</button>
+</nav>
+
+<section id="dashboard" class="active">
+  <h2>لوحة التحكم</h2>
+  <button class="btn" onclick="loadDashboard()">تحديث البيانات</button>
+
+  <h3>النثريات</h3>
+  <div id="pettyTable"></div>
+
+  <h3>طلبات المخازن</h3>
+  <div id="warehouseTable"></div>
+
+  <h3>الشيكات</h3>
+  <div id="chequesTable"></div>
+</section>
+
+<section id="petty">
+  <h2>طلب صرف نثرية</h2>
+
+  <div class="grid">
+    <div>
+      <label>اسم مقدم الطلب</label>
+      <input id="pcRequester">
+    </div>
+    <div>
+      <label>القسم / الإدارة</label>
+      <input id="pcDepartment">
+    </div>
+    <div>
+      <label>الوظيفة</label>
+      <input id="pcJobTitle">
+    </div>
+    <div>
+      <label>رقم الموظف</label>
+      <input id="pcEmpNo">
+    </div>
+  </div>
+
+  <label>سبب طلب النثرية</label>
+  <textarea id="pcReason"></textarea>
+
+  <div class="grid">
+    <div>
+      <label>طريقة الصرف</label>
+      <select id="pcPaymentMethod">
+        <option value="تحويل بنكي">تحويل بنكي</option>
+        <option value="شيك نقدي">شيك نقدي</option>
+      </select>
+    </div>
+    <div>
+      <label>تاريخ الحاجة إلى المبلغ</label>
+      <input id="pcNeedDate" type="date">
+    </div>
+  </div>
+
+  <div class="grid">
+    <input id="pcBankName" placeholder="اسم البنك">
+    <input id="pcIBAN" placeholder="رقم الحساب / IBAN">
+    <input id="pcAccountName" placeholder="اسم صاحب الحساب">
+    <input id="pcChequeBeneficiary" placeholder="اسم المستفيد للشيك">
+  </div>
+
+  <label>تاريخ انتهاء الغرض</label>
+  <input id="pcPurposeEndDate" type="date">
+
+  <h3>البنود</h3>
+  <div id="pcItems"></div>
+  <button class="btn" onclick="addPcItem()">+ إضافة بند</button>
+  <br><br>
+  <button class="btn" onclick="submitPetty()">إرسال الطلب</button>
+  <div id="pcMsg" class="msg success"></div>
+</section>
+
+<section id="closure">
+  <h2>طلب إغلاق نثرية</h2>
+
+  <label>رقم طلب النثرية</label>
+  <input id="clRequestId">
+
+  <div class="grid">
+    <input id="clReceived" type="number" placeholder="قيمة النثرية المستلمة">
+    <input id="clInvoices" type="number" placeholder="قيمة الفواتير المرفقة">
+    <input id="clRemaining" type="number" placeholder="المبلغ المتبقي">
+    <select id="clStatus">
+      <option value="متطابق">متطابق</option>
+      <option value="فائض">فائض</option>
+      <option value="عجز">عجز</option>
+    </select>
+  </div>
+
+  <label>رقم إيصال الإيداع / رابط المرفق</label>
+  <input id="clDepositReceipt">
+
+  <label>سبب العجز إن وجد</label>
+  <textarea id="clDeficitReason"></textarea>
+
+  <button class="btn" onclick="submitClosure()">إرسال الإغلاق</button>
+  <div id="clMsg" class="msg success"></div>
+</section>
+
+<section id="warehouse">
+  <h2>طلب صرف من المخازن</h2>
+
+  <div class="grid">
+    <input id="whRequester" placeholder="اسم مقدم الطلب">
+    <input id="whDepartment" placeholder="القسم / الإدارة">
+    <input id="whCostCenter" placeholder="مركز التكلفة / اللعبة الرياضية">
+    <input id="whPurpose" placeholder="الغرض من الصرف">
+  </div>
+
+  <h3>الأصناف</h3>
+  <div id="whItems"></div>
+  <button class="btn" onclick="addWhItem()">+ إضافة صنف</button>
+  <br><br>
+  <button class="btn" onclick="submitWarehouse()">إرسال طلب المخازن</button>
+  <div id="whMsg" class="msg success"></div>
+</section>
+
+<section id="cheques">
+  <h2>مذكرة صرف شيك</h2>
+
+  <div class="grid">
+    <input id="chBeneficiary" placeholder="اسم المستفيد">
+    <input id="chAmount" type="number" placeholder="المبلغ">
+    <input id="chAmountText" placeholder="المبلغ كتابة">
+    <input id="chBank" placeholder="البنك">
+    <input id="chChequeNo" placeholder="رقم الشيك">
+    <input id="chCostCenter" placeholder="مركز التكلفة">
+  </div>
+
+  <label>الموضوع / بيان الصرف</label>
+  <textarea id="chSubject"></textarea>
+
+  <button class="btn" onclick="submitCheque()">إنشاء مذكرة الشيك</button>
+  <div id="chMsg" class="msg success"></div>
+</section>
+
+<script>
+function showSec(id) {
+  document.querySelectorAll("section").forEach(s => s.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
 }
 
-function sh(name) {
-  return SS.getSheetByName(name);
+function addPcItem() {
+  const div = document.createElement("div");
+  div.className = "grid";
+  div.innerHTML = `
+    <input placeholder="البيان / توضيح البند" class="pcDesc">
+    <input placeholder="المبلغ المطلوب" type="number" class="pcAmount">
+  `;
+  document.getElementById("pcItems").appendChild(div);
 }
 
-function uid(prefix) {
-  return prefix + "-" + new Date().getTime();
+function addWhItem() {
+  const div = document.createElement("div");
+  div.className = "grid";
+  div.innerHTML = `
+    <input placeholder="كود الصنف" class="whItemId">
+    <input placeholder="اسم الصنف" class="whItemName">
+    <input placeholder="الكمية المطلوبة" type="number" class="whQty">
+  `;
+  document.getElementById("whItems").appendChild(div);
 }
 
-function setupSheets() {
-  const sheets = {
-    Users: ["ID", "Name", "Role", "Department", "PIN", "Active"],
-    PettyCash: ["ID", "Date", "Requester", "Department", "JobTitle", "EmpNo", "Reason", "PaymentMethod", "BankName", "IBAN", "AccountName", "ChequeBeneficiary", "NeedDate", "PurposeEndDate", "Total", "Status", "CurrentStep", "CreatedAt"],
-    PettyCashItems: ["RequestID", "ItemNo", "Description", "Amount"],
-    PettyCashClosures: ["ID", "RequestID", "ReceivedAmount", "InvoicesAmount", "RemainingAmount", "ClosureStatus", "DepositReceipt", "DeficitReason", "Status", "CreatedAt"],
-    WarehouseItems: ["ItemID", "ItemName", "Category", "StoreName", "Unit", "Qty", "ReorderLimit", "CostCenter", "Active"],
-    WarehouseRequests: ["ID", "Date", "Requester", "Department", "CostCenter", "Purpose", "Status", "CurrentStep", "CreatedAt"],
-    WarehouseRequestItems: ["RequestID", "ItemID", "ItemName", "RequestedQty", "ApprovedQty"],
-    Cheques: ["ID", "Date", "Beneficiary", "Amount", "AmountText", "Bank", "ChequeNo", "CostCenter", "Subject", "Status", "CurrentStep", "CreatedAt"],
-    ChequeApprovals: ["ChequeID", "Approver", "Decision", "Date", "Notes"],
-    Notifications: ["ID", "ToRole", "ToUser", "Message", "RelatedID", "Status", "CreatedAt"],
-    Settings: ["Key", "Value"]
+function submitPetty() {
+  const items = [...document.querySelectorAll("#pcItems .grid")].map(row => ({
+    description: row.querySelector(".pcDesc").value,
+    amount: row.querySelector(".pcAmount").value
+  }));
+
+  const data = {
+    requester: pcRequester.value,
+    department: pcDepartment.value,
+    jobTitle: pcJobTitle.value,
+    empNo: pcEmpNo.value,
+    reason: pcReason.value,
+    paymentMethod: pcPaymentMethod.value,
+    bankName: pcBankName.value,
+    iban: pcIBAN.value,
+    accountName: pcAccountName.value,
+    chequeBeneficiary: pcChequeBeneficiary.value,
+    needDate: pcNeedDate.value,
+    purposeEndDate: pcPurposeEndDate.value,
+    items
   };
 
-  Object.keys(sheets).forEach(name => {
-    let sheet = SS.getSheetByName(name);
-    if (!sheet) sheet = SS.insertSheet(name);
-    if (sheet.getLastRow() === 0) {
-      sheet.appendRow(sheets[name]);
-    }
-  });
+  google.script.run.withSuccessHandler(res => {
+    pcMsg.style.display = "block";
+    pcMsg.innerHTML = "تم إرسال طلب النثرية بنجاح. رقم الطلب: " + res.id;
+  }).submitPettyCash(data);
 }
 
-function submitPettyCash(data) {
-  const id = uid("PC");
-  const total = data.items.reduce((sum, x) => sum + Number(x.amount || 0), 0);
-
-  sh("PettyCash").appendRow([
-    id,
-    new Date(),
-    data.requester,
-    data.department,
-    data.jobTitle,
-    data.empNo,
-    data.reason,
-    data.paymentMethod,
-    data.bankName,
-    data.iban,
-    data.accountName,
-    data.chequeBeneficiary,
-    data.needDate,
-    data.purposeEndDate,
-    total,
-    "قيد اعتماد المدير المباشر",
-    "DIRECT_MANAGER",
-    new Date()
-  ]);
-
-  data.items.forEach((item, index) => {
-    sh("PettyCashItems").appendRow([
-      id,
-      index + 1,
-      item.description,
-      Number(item.amount || 0)
-    ]);
-  });
-
-  createNotification("DIRECT_MANAGER", "", "طلب نثرية جديد بانتظار الاعتماد: " + id, id);
-  return { ok: true, id };
-}
-
-function approvePettyCash(id, role, decision, notes) {
-  const sheet = sh("PettyCash");
-  const data = sheet.getDataRange().getValues();
-  const headers = data[0];
-  const idCol = headers.indexOf("ID");
-  const statusCol = headers.indexOf("Status");
-  const stepCol = headers.indexOf("CurrentStep");
-
-  for (let r = 1; r < data.length; r++) {
-    if (data[r][idCol] === id) {
-      if (decision === "reject") {
-        sheet.getRange(r + 1, statusCol + 1).setValue("مرفوض");
-        sheet.getRange(r + 1, stepCol + 1).setValue("REJECTED");
-        return { ok: true };
-      }
-
-      let nextStatus = "";
-      let nextStep = "";
-
-      if (role === "DIRECT_MANAGER") {
-        nextStatus = "قيد اعتماد أمانة السر";
-        nextStep = "SECRETARY";
-      } else if (role === "SECRETARY") {
-        nextStatus = "قيد مراجعة المحاسبة";
-        nextStep = "ACCOUNTING";
-      } else if (role === "ACCOUNTING") {
-        nextStatus = "قيد اعتماد المدير المالي";
-        nextStep = "FINANCE_MANAGER";
-      } else if (role === "FINANCE_MANAGER") {
-        nextStatus = "قيد اعتماد الخدمات المساندة";
-        nextStep = "SUPPORT_SERVICES";
-      } else if (role === "SUPPORT_SERVICES") {
-        nextStatus = "معتمد للصرف";
-        nextStep = "APPROVED";
-      }
-
-      sheet.getRange(r + 1, statusCol + 1).setValue(nextStatus);
-      sheet.getRange(r + 1, stepCol + 1).setValue(nextStep);
-      createNotification(nextStep, "", "طلب نثرية بانتظار الإجراء: " + id, id);
-
-      return { ok: true };
-    }
-  }
-
-  return { ok: false, message: "لم يتم العثور على الطلب" };
-}
-
-function submitPettyCashClosure(data) {
-  const id = uid("PCC");
-
-  sh("PettyCashClosures").appendRow([
-    id,
-    data.requestId,
-    Number(data.receivedAmount || 0),
-    Number(data.invoicesAmount || 0),
-    Number(data.remainingAmount || 0),
-    data.closureStatus,
-    data.depositReceipt,
-    data.deficitReason,
-    "قيد مراجعة المدير المباشر",
-    new Date()
-  ]);
-
-  createNotification("DIRECT_MANAGER", "", "طلب إغلاق نثرية جديد: " + data.requestId, data.requestId);
-  return { ok: true, id };
-}
-
-function submitWarehouseRequest(data) {
-  const id = uid("WH");
-
-  sh("WarehouseRequests").appendRow([
-    id,
-    new Date(),
-    data.requester,
-    data.department,
-    data.costCenter,
-    data.purpose,
-    "قيد تحقق أمين المخزن",
-    "STORE_KEEPER",
-    new Date()
-  ]);
-
-  data.items.forEach(item => {
-    sh("WarehouseRequestItems").appendRow([
-      id,
-      item.itemId,
-      item.itemName,
-      Number(item.qty || 0),
-      ""
-    ]);
-  });
-
-  createNotification("STORE_KEEPER", "", "طلب صرف مخزني جديد: " + id, id);
-  return { ok: true, id };
-}
-
-function checkWarehouseStock(requestId) {
-  const reqItems = sh("WarehouseRequestItems").getDataRange().getValues();
-  const stock = sh("WarehouseItems").getDataRange().getValues();
-
-  const stockHeaders = stock[0];
-  const itemIdCol = stockHeaders.indexOf("ItemID");
-  const qtyCol = stockHeaders.indexOf("Qty");
-  const reorderCol = stockHeaders.indexOf("ReorderLimit");
-
-  let result = [];
-
-  for (let i = 1; i < reqItems.length; i++) {
-    if (reqItems[i][0] === requestId) {
-      const itemId = reqItems[i][1];
-      const requestedQty = Number(reqItems[i][3]);
-
-      const found = stock.find((row, index) => index > 0 && row[itemIdCol] === itemId);
-
-      if (!found) {
-        result.push({ itemId, available: 0, requestedQty, status: "الصنف غير موجود" });
-      } else {
-        const available = Number(found[qtyCol] || 0);
-        result.push({
-          itemId,
-          available,
-          requestedQty,
-          status: available >= requestedQty ? "متوفر" : "غير متوفر"
-        });
-
-        if (available <= Number(found[reorderCol] || 0)) {
-          createNotification("PURCHASES", "", "الصنف وصل إلى حد إعادة الطلب: " + itemId, itemId);
-        }
-      }
-    }
-  }
-
-  return result;
-}
-
-function createCheque(data) {
-  const id = uid("CHQ");
-
-  sh("Cheques").appendRow([
-    id,
-    new Date(),
-    data.beneficiary,
-    Number(data.amount || 0),
-    data.amountText,
-    data.bank,
-    data.chequeNo,
-    data.costCenter,
-    data.subject,
-    "قيد المراجعة المالية",
-    "FINANCE_REVIEW",
-    new Date()
-  ]);
-
-  createNotification("FINANCE_MANAGER", "", "مذكرة صرف شيك جديدة: " + id, id);
-  return { ok: true, id };
-}
-
-function updateChequeStatus(id, status) {
-  const sheet = sh("Cheques");
-  const data = sheet.getDataRange().getValues();
-  const headers = data[0];
-  const idCol = headers.indexOf("ID");
-  const statusCol = headers.indexOf("Status");
-
-  for (let r = 1; r < data.length; r++) {
-    if (data[r][idCol] === id) {
-      sheet.getRange(r + 1, statusCol + 1).setValue(status);
-      return { ok: true };
-    }
-  }
-
-  return { ok: false };
-}
-
-function getDashboard() {
-  return {
-    pettyCash: sheetToObjects("PettyCash"),
-    warehouse: sheetToObjects("WarehouseRequests"),
-    cheques: sheetToObjects("Cheques")
+function submitClosure() {
+  const data = {
+    requestId: clRequestId.value,
+    receivedAmount: clReceived.value,
+    invoicesAmount: clInvoices.value,
+    remainingAmount: clRemaining.value,
+    closureStatus: clStatus.value,
+    depositReceipt: clDepositReceipt.value,
+    deficitReason: clDeficitReason.value
   };
+
+  google.script.run.withSuccessHandler(res => {
+    clMsg.style.display = "block";
+    clMsg.innerHTML = "تم إرسال طلب الإغلاق بنجاح. رقم الإغلاق: " + res.id;
+  }).submitPettyCashClosure(data);
 }
 
-function sheetToObjects(sheetName) {
-  const values = sh(sheetName).getDataRange().getValues();
-  const headers = values.shift();
-  return values.map(row => {
-    const obj = {};
-    headers.forEach((h, i) => obj[h] = row[i]);
-    return obj;
-  });
+function submitWarehouse() {
+  const items = [...document.querySelectorAll("#whItems .grid")].map(row => ({
+    itemId: row.querySelector(".whItemId").value,
+    itemName: row.querySelector(".whItemName").value,
+    qty: row.querySelector(".whQty").value
+  }));
+
+  const data = {
+    requester: whRequester.value,
+    department: whDepartment.value,
+    costCenter: whCostCenter.value,
+    purpose: whPurpose.value,
+    items
+  };
+
+  google.script.run.withSuccessHandler(res => {
+    whMsg.style.display = "block";
+    whMsg.innerHTML = "تم إرسال طلب المخازن بنجاح. رقم الطلب: " + res.id;
+  }).submitWarehouseRequest(data);
 }
 
-function createNotification(toRole, toUser, message, relatedId) {
-  sh("Notifications").appendRow([
-    uid("N"),
-    toRole,
-    toUser,
-    message,
-    relatedId,
-    "unread",
-    new Date()
-  ]);
+function submitCheque() {
+  const data = {
+    beneficiary: chBeneficiary.value,
+    amount: chAmount.value,
+    amountText: chAmountText.value,
+    bank: chBank.value,
+    chequeNo: chChequeNo.value,
+    costCenter: chCostCenter.value,
+    subject: chSubject.value
+  };
+
+  google.script.run.withSuccessHandler(res => {
+    chMsg.style.display = "block";
+    chMsg.innerHTML = "تم إنشاء مذكرة صرف الشيك. رقم الطلب: " + res.id;
+  }).createCheque(data);
 }
+
+function loadDashboard() {
+  google.script.run.withSuccessHandler(data => {
+    renderTable("pettyTable", data.pettyCash);
+    renderTable("warehouseTable", data.warehouse);
+    renderTable("chequesTable", data.cheques);
+  }).getDashboard();
+}
+
+function renderTable(id, rows) {
+  if (!rows || !rows.length) {
+    document.getElementById(id).innerHTML = "لا توجد بيانات";
+    return;
+  }
+
+  const keys = Object.keys(rows[0]);
+  document.getElementById(id).innerHTML = `
+    <table>
+      <thead>
+        <tr>${keys.map(k => `<th>${k}</th>`).join("")}</tr>
+      </thead>
+      <tbody>
+        ${rows.map(r => `
+          <tr>${keys.map(k => `<td>${r[k] || ""}</td>`).join("")}</tr>
+        `).join("")}
+      </tbody>
+    </table>
+  `;
+}
+
+addPcItem();
+addWhItem();
+loadDashboard();
+</script>
+
+</body>
+</html>
